@@ -43,17 +43,17 @@ class TestAsyncToolWrappers:
 
     def test_wrappers_pass_through_end_to_end(self):
         async def main():
-            registered = await server.register_session.fn(
+            registered = await server.register_session(
                 name="async-e2e",
                 machine="test-machine",
                 cwd="/home/user/project",
                 client_id="async-e2e-client",
             )
             sid = registered["session_id"]
-            published = await server.publish_event.fn(
+            published = await server.publish_event(
                 event_type="task_completed", payload="done", session_id=sid
             )
-            polled = await server.get_events.fn(
+            polled = await server.get_events(
                 cursor=registered["cursor"], session_id=sid, order="asc"
             )
             return registered, published, polled
