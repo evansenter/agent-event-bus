@@ -4,8 +4,8 @@ Operator instrumentation for [#145](https://github.com/evansenter/agent-event-bu
 something registers and immediately unregisters a session ~1.5 times a minute
 on the bus host, and nothing recorded *where* the calls came from.
 
-Kept out of `CLAUDE.md` (and out of `guide.md`) for the same reason as
-`BRIDGE.md`: CLAUDE.md loads into every session, and this is operator material
+Kept out of `CLAUDE.md` (and out of `guide.md`): CLAUDE.md loads into
+every session, and this is operator material
 with a stated removal condition.
 
 ## Removing it
@@ -95,8 +95,8 @@ The **port** is the identifying half of a *direct* connection — the bus
 listens on loopback, so the address alone rarely narrows anything.
 
 To turn it back off, **unset it**. Any non-empty value is truthy, so `=0`
-still enables it. That is the repo-wide idiom (see `helpers.py`, `server.py`,
-`bridge.py`), but this is the one documented with an explicit `=1`, which
+still enables it. That is the repo-wide idiom (see `helpers.py`,
+`server.py`), but this is the one documented with an explicit `=1`, which
 invites reaching for `=0`.
 
 ### Why not `DEV_MODE=1`
