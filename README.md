@@ -198,6 +198,8 @@ Edit `~/Library/LaunchAgents/com.evansenter.agent-event-bus.plist`, add to `Envi
 <string>0.0.0.0</string>
 ```
 
+If clients reach the server by a name that isn't `localhost` or `*.ts.net`, also set `AGENT_EVENT_BUS_ALLOWED_HOSTS` to that name (comma-separated for several). Other names get a 421 response.
+
 Then restart: `make restart`
 
 > **Note:** `make install-server` overwrites the plist. To persist this setting, also edit `scripts/com.evansenter.agent-event-bus.plist` (uncomment the HOST lines).

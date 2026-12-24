@@ -150,6 +150,10 @@ The server requires Tailscale identity headers. This means:
 
 Check your URL is using the Tailscale hostname, not an IP address.
 
+### 421 Misdirected Request
+
+The server answers only to IP addresses, `localhost` and `*.ts.net` names, which stops web pages from reaching it through DNS rebinding. If you use another name, add it to `AGENT_EVENT_BUS_ALLOWED_HOSTS` in the server's environment and restart it.
+
 ### Connection refused
 
 1. Verify tailscale serve is running: `tailscale serve status`

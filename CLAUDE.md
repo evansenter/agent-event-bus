@@ -27,7 +27,7 @@ Follow these patterns consistently (aligned with agent-session-analytics):
 | Wake spool dir | `~/.claude/contrib/agent-event-bus/wake/` (bridge spool/lock files + `panes.json`/`panes.lock` + `<sid>.busy` turn-state markers (mtime is the freshness signal - aged out by `--busy-ttl`) + `bridge.singleton.lock` - transient; the DB protection below does NOT extend to it. Safe to hand-clear **while no bridge is running** - clearing it under a live bridge orphans its `bridge.singleton.lock` inode, so a second instance acquires a fresh one) |
 | Bridge hook-lock dir | `$XDG_RUNTIME_DIR/agent-event-bus-bridge-<uid>/`, else the system temp dir (`$TMPDIR`, or `/tmp` when unset; macOS: per-user `/var/folders/.../T`) - zero-byte, uid-scoped `hook.<hash>.lock` files, machine-scoped so a same-URL double-start refuses regardless of `$HOME`. Create-and-verified private (not adopted). Safe to remove when no bridge is running |
 
-**Environment variables**: `AGENT_EVENT_BUS_*` prefix (e.g., `_DB`, `_LOG`, `_ERR`, `_URL`, `_AUTH_DISABLED`, `_ICON`, `_TESTING`, `_SESSION_ID`, `_LOG_PEER`; bridge: `_BRIDGE_PORT`, `_BRIDGE_BACKEND`, `_BRIDGE_COOLDOWN`, `_BRIDGE_BUSY_TTL`, `_BRIDGE_SECRET`, `_BRIDGE_HOOK_URL`, `_BRIDGE_BIND`, `_BRIDGE_ALLOWED_HOSTS`, `_WAKE_DIR`; and `_BRIDGE_LOG` / `_BRIDGE_ERR`, which -
+**Environment variables**: `AGENT_EVENT_BUS_*` prefix (e.g., `_DB`, `_LOG`, `_ERR`, `_URL`, `_AUTH_DISABLED`, `_ALLOWED_HOSTS`, `_ICON`, `_TESTING`, `_SESSION_ID`, `_LOG_PEER`; bridge: `_BRIDGE_PORT`, `_BRIDGE_BACKEND`, `_BRIDGE_COOLDOWN`, `_BRIDGE_BUSY_TTL`, `_BRIDGE_SECRET`, `_BRIDGE_HOOK_URL`, `_BRIDGE_BIND`, `_BRIDGE_ALLOWED_HOSTS`, `_WAKE_DIR`; and `_BRIDGE_LOG` / `_BRIDGE_ERR`, which -
 unlike every other `_BRIDGE_*` name - are **install-time only**: they are read by
 `scripts/install-bridge-launchagent.sh` and baked into the plist, so they must be in
 the environment of `make install-bridge` itself. Setting them for a running bridge
@@ -263,6 +263,10 @@ AGENT_EVENT_BUS_ICON=/path/to/icon.png agent-event-bus
 
 # Disable Tailscale auth (for testing/local dev)
 AGENT_EVENT_BUS_AUTH_DISABLED=1 agent-event-bus
+
+# Extra names the server answers to. IP addresses, localhost and *.ts.net always
+# work; any other Host gets a 421, which blocks DNS rebinding from web pages.
+AGENT_EVENT_BUS_ALLOWED_HOSTS=my-server,bus.example.com agent-event-bus
 
 # CLI session attribution (used by hooks). When --session-id is omitted, the
 # CLI reads AGENT_EVENT_BUS_SESSION_ID, then falls back to

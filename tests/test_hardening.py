@@ -174,7 +174,7 @@ class TestHealthEndpoint:
     def test_health_bypasses_mcp(self):
         from starlette.testclient import TestClient
 
-        with TestClient(server.create_app()) as client:
+        with TestClient(server.create_app(), base_url="http://localhost") as client:
             resp = client.get("/health")
             assert resp.status_code == 200
             body = resp.json()
@@ -210,7 +210,7 @@ class TestHealthEndpointAuth:
 
         monkeypatch.delenv("AGENT_EVENT_BUS_AUTH_DISABLED", raising=False)
 
-        with TestClient(server.create_app()) as client:
+        with TestClient(server.create_app(), base_url="http://localhost") as client:
             # TestClient's IP is "testclient", not a trusted localhost address
             assert client.get("/health").status_code == 401
             resp = client.get("/health", headers={"tailscale-user-login": "user@example.com"})

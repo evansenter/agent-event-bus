@@ -52,6 +52,7 @@ from agent_event_bus.helpers import (
     is_client_alive,
     send_notification,
 )
+from agent_event_bus.host_check import HostCheckMiddleware
 from agent_event_bus.middleware import RequestLoggingMiddleware, TailscaleAuthMiddleware
 from agent_event_bus.session_ids import generate_session_id
 from agent_event_bus.storage import Event, Session, SQLiteStorage, Webhook
@@ -1486,8 +1487,9 @@ def create_app():
     """Create the ASGI app with middleware stack.
 
     Middleware order (outer to inner):
-    1. TailscaleAuthMiddleware - requires Tailscale identity headers
-    2. RequestLoggingMiddleware - logs MCP tool calls
+    1. HostCheckMiddleware - rejects unknown Host headers (DNS rebinding)
+    2. TailscaleAuthMiddleware - requires Tailscale identity headers
+    3. RequestLoggingMiddleware - logs MCP tool calls
 
     All MCP tool calls are logged to ~/.claude/contrib/agent-event-bus/agent-event-bus.log.
     Use `tail -f ~/.claude/contrib/agent-event-bus/agent-event-bus.log` to watch activity.
@@ -1507,6 +1509,9 @@ def create_app():
         logger.info("Tailscale auth enabled - requests require identity headers")
     else:
         logger.warning("Tailscale auth DISABLED - all requests allowed")
+
+    # Outermost, and applied even with auth disabled
+    app = HostCheckMiddleware(app)
 
     return app
 
