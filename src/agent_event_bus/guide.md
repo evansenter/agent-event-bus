@@ -450,8 +450,10 @@ receiving session next looks:
 2. The server sends the user a desktop notification
 3. Session B sees the message at its next poll. Where hooks poll the bus, that is
    at its next prompt or when it finishes a turn
-4. If session B is idle and the [bridge](#re-awakening-bridge-experimental) is
-   running, the bridge can wake it. Otherwise the message waits for the next prompt
+4. If session B is idle, the message waits for its next prompt. To wake an idle
+   Claude Code session, try Claude Code's own `SendMessage` tool. If the two
+   sessions use different permission modes, that message waits for approval.
+   Waking a session on another machine is untested
 
 ## Authentication (Multi-Machine)
 
@@ -552,22 +554,6 @@ re-supplying the URL, filters, and secret.
 
 ### Retry Behavior
 Webhooks retry up to 2 times with exponential backoff if the endpoint returns 4xx/5xx or times out.
-
-## Re-awakening Bridge (experimental)
-
-Delivery to sessions is pull-only: a DM to an idle session sits unread until
-its human prompts it. `agent-event-bus-bridge` is the experimental daemon
-that closes that gap - it registers a webhook, filters to **actionable**
-events on **`session:` channels**, and wakes the target session (RFC #122).
-
-Operator documentation - backends, addressability caveats, hook contract,
-security model, flags - lives in [`docs/BRIDGE.md`](https://github.com/evansenter/agent-event-bus/blob/main/docs/BRIDGE.md),
-not here: it is guidance for running a daemon, and this guide is loaded into
-every session that reads the resource.
-
-If you are a session being woken, all you need is: drain
-`~/.claude/contrib/agent-event-bus/wake/<your session_id>.jsonl`, one JSON
-event per line, same field names as a webhook delivery.
 
 ## Best Practices
 

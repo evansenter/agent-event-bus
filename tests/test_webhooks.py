@@ -1,5 +1,6 @@
 """Tests for webhook functionality."""
 
+import json
 from datetime import datetime
 from unittest.mock import AsyncMock, patch
 
@@ -269,6 +270,42 @@ class TestWebhookDispatch:
             headers = call_args.kwargs.get("headers", {})
             assert "X-Event-Bus-Signature" in headers
             assert headers["X-Event-Bus-Signature"].startswith("sha256=")
+
+    @pytest.mark.asyncio
+    async def test_dispatch_webhook_wire_contract(self):
+        """Receivers read these body keys and check this media type, so
+        renaming or dropping one breaks them without an error on the bus."""
+        from agent_event_bus.server import _dispatch_webhook
+
+        webhook = Webhook(
+            id=1,
+            url="https://example.com/hook",
+            channel_filter=None,
+            event_types=None,
+            created_at=datetime(2026, 8, 8),
+        )
+        event = Event(
+            id=7,
+            event_type="note",
+            payload="hi",
+            session_id="sender-1",
+            timestamp=datetime(2026, 8, 8),
+            channel="session:target-1",
+        )
+
+        with patch("agent_event_bus.server._get_webhook_client") as mock_get_client:
+            post = mock_get_client.return_value.post = AsyncMock()
+            post.return_value.status_code = 200
+            assert await _dispatch_webhook(webhook, event) is True
+
+        assert post.call_args.kwargs["headers"]["Content-Type"] == "application/json"
+        body = json.loads(post.call_args.kwargs["content"])
+        assert body["event_id"] == 7
+        assert body["event_type"] == "note"
+        assert body["payload"] == "hi"
+        assert body["session_id"] == "sender-1"
+        assert body["channel"] == "session:target-1"
+        assert body["signal_level"] == "actionable"
 
 
 class TestWebhookSignature:

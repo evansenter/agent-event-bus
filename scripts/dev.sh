@@ -10,7 +10,7 @@ SERVICE_WAS_RUNNING=false
 
 # Stop service if running (to free port 8080)
 if [[ "$(uname)" == "Darwin" ]]; then
-    LABEL="com.evansenter.agent-event-bus"  # matched anchored: the bridge label is a superstring
+    LABEL="com.evansenter.agent-event-bus"
     PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
     if launchctl list 2>/dev/null | grep -q "$LABEL$"; then
         echo "Stopping LaunchAgent for dev mode..."

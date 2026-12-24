@@ -38,9 +38,7 @@
     <key>KeepAlive</key>
     <true/>
 
-    <!-- launchd APPENDS to these across restarts - verified on the bridge's
-         equivalents, where a kill -9 respawn left the prior PID's lines in
-         place; same launchd behaviour applies here. Note StandardOutPath is
+    <!-- launchd APPENDS to these across restarts. Note StandardOutPath is
          a THIRD file (.stdout), not the Python logger's .log, which
          AGENT_EVENT_BUS_LOG moves and which appends on its own. -->
     <key>StandardOutPath</key>

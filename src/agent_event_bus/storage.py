@@ -850,7 +850,7 @@ class SQLiteStorage:
 
         Defaults to active-only to match the MCP tool, and because the unsafe
         direction is asymmetric: a caller that forgets the argument while
-        deciding whom to deliver to would otherwise wake every webhook its
+        deciding whom to deliver to would otherwise call every webhook its
         owner had deliberately paused.
         """
         with self._connect() as conn:

@@ -24,8 +24,7 @@ class HostCheckMiddleware:
 
     IP addresses are allowed, because a rebound request never has one. So are
     localhost, *.ts.net (what `tailscale serve` forwards) and any comma-separated
-    names in AGENT_EVENT_BUS_ALLOWED_HOSTS. The bridge has its own, stricter check
-    (_HostAllowlistMiddleware), since it knows exactly which hosts reach it.
+    names in AGENT_EVENT_BUS_ALLOWED_HOSTS.
     """
 
     def __init__(self, app):

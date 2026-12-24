@@ -17,21 +17,15 @@ Follow these patterns consistently (aligned with agent-session-analytics):
 | Repo | `agent-event-bus` |
 | Python package | `agent_event_bus` |
 | MCP server name | `agent-event-bus` |
-| CLI commands | `agent-event-bus`, `agent-event-bus-cli`, `agent-event-bus-bridge` (supervised on macOS via `make install-bridge`; elsewhere run via `uv run`) |
+| CLI commands | `agent-event-bus`, `agent-event-bus-cli` |
 | Resource URI | `agent-event-bus://guide` |
 | Data directory | `~/.claude/contrib/agent-event-bus/` |
 | Database | `~/.claude/contrib/agent-event-bus/data.db` |
-| Log files | Bus: `agent-event-bus.log` (the Python `FileHandler`, the one `_LOG` moves), `agent-event-bus.err`, plus `agent-event-bus.stdout` - launchd's stdout capture, hardcoded in the plist and therefore the one file no env var relocates. Bridge: `agent-event-bus-bridge.log`, `agent-event-bus-bridge.err` (both launchd captures; launchd APPENDS across restarts, so no file handler of its own is needed. Bridge records go to `.err` - it logs to stderr - while `.log` gets uvicorn access lines) |
-| LaunchAgent | `com.evansenter.agent-event-bus.plist`; bridge: `com.evansenter.agent-event-bus-bridge.plist` (separate unit - a bus host need not run a bridge) |
+| Log files | `agent-event-bus.log` (the Python `FileHandler`, the one `_LOG` moves), `agent-event-bus.err`, plus `agent-event-bus.stdout` - launchd's stdout capture, hardcoded in the plist and therefore the one file no env var relocates |
+| LaunchAgent | `com.evansenter.agent-event-bus.plist` |
 | systemd service | `agent-event-bus.service` |
-| Wake spool dir | `~/.claude/contrib/agent-event-bus/wake/` (bridge spool/lock files + `panes.json`/`panes.lock` + `<sid>.busy` turn-state markers (mtime is the freshness signal - aged out by `--busy-ttl`) + `bridge.singleton.lock` - transient; the DB protection below does NOT extend to it. Safe to hand-clear **while no bridge is running** - clearing it under a live bridge orphans its `bridge.singleton.lock` inode, so a second instance acquires a fresh one) |
-| Bridge hook-lock dir | `$XDG_RUNTIME_DIR/agent-event-bus-bridge-<uid>/`, else the system temp dir (`$TMPDIR`, or `/tmp` when unset; macOS: per-user `/var/folders/.../T`) - zero-byte, uid-scoped `hook.<hash>.lock` files, machine-scoped so a same-URL double-start refuses regardless of `$HOME`. Create-and-verified private (not adopted). Safe to remove when no bridge is running |
 
-**Environment variables**: `AGENT_EVENT_BUS_*` prefix (e.g., `_DB`, `_LOG`, `_ERR`, `_URL`, `_AUTH_DISABLED`, `_ALLOWED_HOSTS`, `_ICON`, `_TESTING`, `_SESSION_ID`, `_LOG_PEER`; bridge: `_BRIDGE_PORT`, `_BRIDGE_BACKEND`, `_BRIDGE_COOLDOWN`, `_BRIDGE_BUSY_TTL`, `_BRIDGE_SECRET`, `_BRIDGE_HOOK_URL`, `_BRIDGE_BIND`, `_BRIDGE_ALLOWED_HOSTS`, `_WAKE_DIR`; and `_BRIDGE_LOG` / `_BRIDGE_ERR`, which -
-unlike every other `_BRIDGE_*` name - are **install-time only**: they are read by
-`scripts/install-bridge-launchagent.sh` and baked into the plist, so they must be in
-the environment of `make install-bridge` itself. Setting them for a running bridge
-does nothing, exactly as with the bus's `_LOG` / `_ERR` pair).
+**Environment variables**: `AGENT_EVENT_BUS_*` prefix (e.g., `_DB`, `_LOG`, `_ERR`, `_URL`, `_AUTH_DISABLED`, `_ALLOWED_HOSTS`, `_ICON`, `_TESTING`, `_SESSION_ID`, `_LOG_PEER`).
 One consulted variable is deliberately outside the prefix: **`CLAUDE_CODE_SESSION_ID`**, which the CLI reads as a session-attribution fallback when `--session-id` and `AGENT_EVENT_BUS_SESSION_ID` are both absent (#137).
 
 ---
@@ -40,19 +34,16 @@ One consulted variable is deliberately outside the prefix: **`CLAUDE_CODE_SESSIO
 
 Some behavior can only be checked on the bus host: launchd and
 systemd (restart, throttling, whether log captures append or truncate), the
-running bus and bridge, port binding, `tmux`/`zellij` injection, and the real
-`~/.claude/contrib/agent-event-bus/` tree.
+running bus, port binding, and the real `~/.claude/contrib/agent-event-bus/` tree.
 
 - **On the bus host:** run the check before writing the claim down.
 - **Anywhere else** (a container, another machine): mark the claim unverified,
   and name the check, the expected result and that it needs the bus host.
-  `docs/BRIDGE.md`'s "Verifying supervision" section is the model.
 
 Untested claims read exactly like tested ones, and people build on them: wrong
-notes about launchd log truncation and about `/health` both spread this way
-(#141). `/health` reports the last registration attempt, so `registered: true`
-does not prove the bus is up now. Tests that mock the host don't verify it
-either. When a check settles a caveat, remove every copy of that caveat.
+notes about launchd log truncation spread this way (#141). Tests that mock the
+host don't verify it either. When a check settles a caveat, remove every copy of
+that caveat.
 
 ---
 
@@ -90,12 +81,10 @@ make uninstall  # Remove everything (preserves DB)
 make dev        # Install with dev dependencies
 make check      # Format + lint + test
 make restart    # Lightweight service restart (no dependency sync)
-make install-bridge    # Supervise the RFC #122 bridge (macOS LaunchAgent, idempotent)
-make uninstall-bridge  # Stop supervising it (leaves the bus, DB, and wake/ alone)
 ./scripts/dev.sh  # Dev mode (foreground, auto-reload)
 ```
 
-**When to restart**: Code changes to `server.py`, `storage.py`, `helpers.py` require `make install-server` (or `make restart`). `guide.md` is read fresh each request. Dev mode auto-reloads. After `bridge.py` changes, restart the bridge: `make install-bridge` if it is supervised (macOS LaunchAgent, idempotent), else whatever runs `uv run agent-event-bus-bridge`.
+**When to restart**: Code changes to `server.py`, `storage.py`, `helpers.py` require `make install-server` (or `make restart`). `guide.md` is read fresh each request. Dev mode auto-reloads.
 
 ## Testing
 
@@ -117,15 +106,8 @@ src/agent_event_bus/
 ├── middleware.py  # Request logging → ~/.claude/contrib/agent-event-bus/agent-event-bus.log
 ├── session_ids.py # Dinosaur-themed display_id generation
 ├── cli.py         # CLI wrapper for shell scripts
-├── wake.py        # Wake-dir contract: pane mapping + turn-state markers.
-│                  # Imported by BOTH bridge.py (reader) and cli.py (writer)
-│                  # on purpose - a drift between them produces no error,
-│                  # only wakes that never happen
-├── bridge.py      # Webhook→injection re-awakening bridge (RFC #122, experimental)
 └── guide.md       # Usage guide (agent-event-bus://guide resource)
 
-docs/BRIDGE.md     # Bridge operator docs - deliberately NOT in guide.md, which
-                   # is served as an MCP resource into every session that reads it
 docs/ORPHANED_SESSIONS.md  # Finding clients of deleted sessions (operators)
 docs/PEER-LOGGING.md  # AGENT_EVENT_BUS_LOG_PEER operator notes (#145). Out of
                       # CLAUDE.md for the same reason: temporary
@@ -179,11 +161,6 @@ CLI and MCP expose the same functionality:
 | `sessions` | `list_sessions` | Noun vs verb_noun |
 | `events` | `get_events` | Noun vs verb_noun |
 | `ack` | `ack_events` | Short vs descriptive |
-| `panes set/clear`, `wake-state` | *(none)* | Local filesystem only - see below |
-
-`panes` and `wake-state` are deliberately CLI-only: they write the bridge's
-wake dir on the local machine, and an MCP tool for them would let any session
-on the bus retarget where another machine's keystrokes get typed.
 
 - CLI: kebab-case args (`--session-id`), short commands
 - MCP: snake_case params, descriptive `verb_noun` pattern
@@ -263,7 +240,6 @@ Notifications: Uses terminal-notifier if installed (`brew install terminal-notif
 ## See Also
 
 - **Usage patterns, event types, channels**: `agent-event-bus://guide` or `src/agent_event_bus/guide.md`
-- **Re-awakening bridge (operators)**: `docs/BRIDGE.md`
 - **Peer logging / "which process is registering?" (#145)**: `docs/PEER-LOGGING.md`
 - **CLI usage**: `agent-event-bus-cli --help`
 - **Installation**: `README.md`
