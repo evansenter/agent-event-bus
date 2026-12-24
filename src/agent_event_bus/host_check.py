@@ -9,10 +9,10 @@ logger = logging.getLogger("agent-event-bus")
 
 
 def _hostname(raw_host: str) -> str:
-    """Strip the port from a Host header, including bracketed IPv6."""
+    """Strip the port, IPv6 brackets and any trailing dot from a Host header."""
     if raw_host.startswith("["):
         return raw_host[1:].split("]", 1)[0].lower()
-    return raw_host.rsplit(":", 1)[0].lower()
+    return raw_host.rsplit(":", 1)[0].lower().rstrip(".")
 
 
 class HostCheckMiddleware:
@@ -24,7 +24,8 @@ class HostCheckMiddleware:
 
     IP addresses are allowed, because a rebound request never has one. So are
     localhost, *.ts.net (what `tailscale serve` forwards) and any comma-separated
-    names in AGENT_EVENT_BUS_ALLOWED_HOSTS.
+    names in AGENT_EVENT_BUS_ALLOWED_HOSTS. The bridge has its own, stricter check
+    (_HostAllowlistMiddleware), since it knows exactly which hosts reach it.
     """
 
     def __init__(self, app):

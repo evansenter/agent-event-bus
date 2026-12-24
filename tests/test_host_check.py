@@ -26,6 +26,7 @@ def _list_tools(host: str) -> int:
         "[::1]:8080",
         "100.64.0.1:8080",
         "box.tail1.ts.net",
+        "box.tail1.ts.net.",
     ],
 )
 def test_known_hosts_are_served(host):
