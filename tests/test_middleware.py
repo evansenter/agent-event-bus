@@ -863,9 +863,66 @@ class TestTailscaleAuthMiddleware:
         assert responses[0]["status"] == 401
 
 
+class TestPublisherLookups:
+    def test_each_inactive_publisher_is_looked_up_once(self, monkeypatch):
+        """Each lookup opens a SQLite connection."""
+        from agent_event_bus import middleware as mw
+
+        lookups = []
+
+        def fake_lookup(session_id):
+            lookups.append(session_id)
+            return f"name-{session_id}"
+
+        monkeypatch.setattr(mw, "_get_active_sessions_map", lambda: {})
+        monkeypatch.setattr(mw, "_lookup_session_display_id", fake_lookup)
+        events = [{"id": i, "session_id": "ab"[i % 2]} for i in range(50)]
+
+        line = _format_result({"events": events, "next_cursor": "50"})
+
+        assert sorted(lookups) == ["a", "b"]
+        assert "name-a" in line and "name-b" in line
+
+
 class TestLoggingOffLoop:
     """Request logging hits SQLite (display-id lookups) and the disk-backed
     logger; per the #112 invariant it must run in a worker thread."""
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            b'{"method": "tools/list"}',
+            b'{"method": "initialize"}',
+            b'[{"method": "tools/call"}]',
+            b"not json",
+            b"\xff\xfe",
+            b"",
+        ],
+    )
+    def test_other_requests_skip_the_worker_thread(self, monkeypatch, body):
+        """They have nothing to log, and a bad body must not raise."""
+        import asyncio
+
+        from agent_event_bus import middleware as mw
+
+        logged = []
+        monkeypatch.setattr(
+            mw.RequestLoggingMiddleware, "_log_tool_call", lambda self, *a: logged.append(a)
+        )
+
+        async def fake_app(scope, receive, send):
+            await receive()
+
+        async def receive():
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        async def send(message):
+            pass
+
+        scope = {"type": "http", "path": "/mcp", "method": "POST", "headers": []}
+        asyncio.run(mw.RequestLoggingMiddleware(fake_app)(scope, receive, send))
+
+        assert logged == []
 
     def test_tool_call_logging_runs_off_the_loop_thread(self, monkeypatch):
         import asyncio
