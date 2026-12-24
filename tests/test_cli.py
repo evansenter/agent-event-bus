@@ -5,6 +5,7 @@ from argparse import Namespace
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 
 from agent_event_bus import cli
 from conftest import make_events_args, make_publish_args
@@ -112,6 +113,20 @@ class TestCallTool:
         result = cli.call_tool("list_sessions", {})
 
         assert result == [{"name": "session1"}]
+
+    @patch("agent_event_bus.cli.requests.post")
+    def test_non_ascii_response_without_charset(self, mock_post):
+        """A real Response, not a mock: the bug was in how requests picks an
+        encoding when the content type names no charset."""
+        response = requests.Response()
+        response.status_code = 200
+        response.headers["Content-Type"] = "text/event-stream"
+        response.encoding = requests.utils.get_encoding_from_headers(response.headers)
+        body = {"result": {"structuredContent": {"result": {"payload": "é ✓ 🦆"}}}}
+        response._content = f"data: {json.dumps(body, ensure_ascii=False)}\n".encode()
+        mock_post.return_value = response
+
+        assert cli.call_tool("get_events", {}) == {"payload": "é ✓ 🦆"}
 
 
 class TestCmdRegister:
