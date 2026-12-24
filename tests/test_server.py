@@ -1273,7 +1273,7 @@ class TestUsageGuide:
 
         # The @mcp.resource() decorator wraps the function in FunctionResource
         # Access the underlying function via fn attribute
-        result = server.usage_guide.fn()
+        result = server.usage_guide()
 
         # Verify non-trivial content
         assert len(result) > 100, "Guide should have substantial content"
@@ -1292,7 +1292,7 @@ class TestUsageGuide:
         expected_content = guide_path.read_text()
 
         # Access the underlying function via fn attribute
-        result = server.usage_guide.fn()
+        result = server.usage_guide()
         assert result == expected_content
 
 
