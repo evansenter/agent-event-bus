@@ -25,7 +25,7 @@ Follow these patterns consistently (aligned with agent-session-analytics):
 | LaunchAgent | `com.evansenter.agent-event-bus.plist` |
 | systemd service | `agent-event-bus.service` |
 
-**Environment variables**: `AGENT_EVENT_BUS_*` prefix (e.g., `_DB`, `_LOG`, `_ERR`, `_URL`, `_AUTH_DISABLED`, `_ALLOWED_HOSTS`, `_ICON`, `_TESTING`, `_SESSION_ID`, `_LOG_PEER`).
+**Environment variables**: `AGENT_EVENT_BUS_*` prefix (e.g., `_DB`, `_LOG`, `_ERR`, `_URL`, `_AUTH_DISABLED`, `_ALLOWED_HOSTS`, `_ICON`, `_TESTING`, `_SESSION_ID`).
 One consulted variable is deliberately outside the prefix: **`CLAUDE_CODE_SESSION_ID`**, which the CLI reads as a session-attribution fallback when `--session-id` and `AGENT_EVENT_BUS_SESSION_ID` are both absent (#137).
 
 ---
@@ -109,9 +109,6 @@ src/agent_event_bus/
 └── guide.md       # Usage guide (agent-event-bus://guide resource)
 
 docs/ORPHANED_SESSIONS.md  # Finding clients of deleted sessions (operators)
-docs/PEER-LOGGING.md  # AGENT_EVENT_BUS_LOG_PEER operator notes (#145). Out of
-                      # CLAUDE.md for the same reason: temporary
-                      # instrumentation should not cost tokens every session
 ```
 
 ## MCP Tools
@@ -204,17 +201,8 @@ AGENT_EVENT_BUS_DB=/path/to/db.sqlite agent-event-bus
 # them first) — bare shell assignments below will NOT apply at install time.
 AGENT_EVENT_BUS_LOG=/path/to/custom.log AGENT_EVENT_BUS_ERR=/path/to/custom.err make install-server
 
-# Dev mode console logging (also turns on peer logging below)
+# Dev mode console logging
 DEV_MODE=1 agent-event-bus
-
-# "Which process is registering?" (#145). Appends the caller's peer to the
-# register_session log line, so `lsof -i :PORT` can name the process. Prefer
-# it over DEV_MODE for a live diagnosis (DEV_MODE also fires a desktop
-# notification per tool call). Lines land in agent-event-bus.log, not the
-# console; neither switch reaches the supervised bus (launchd or systemd).
-# To disable, UNSET it - `=0` still enables it. Temporary instrumentation -
-# full operator notes, label vocabulary and caveats in docs/PEER-LOGGING.md.
-AGENT_EVENT_BUS_LOG_PEER=1 agent-event-bus
 
 # Custom notification icon (requires terminal-notifier)
 AGENT_EVENT_BUS_ICON=/path/to/icon.png agent-event-bus
@@ -240,6 +228,5 @@ Notifications: Uses terminal-notifier if installed (`brew install terminal-notif
 ## See Also
 
 - **Usage patterns, event types, channels**: `agent-event-bus://guide` or `src/agent_event_bus/guide.md`
-- **Peer logging / "which process is registering?" (#145)**: `docs/PEER-LOGGING.md`
 - **CLI usage**: `agent-event-bus-cli --help`
 - **Installation**: `README.md`
