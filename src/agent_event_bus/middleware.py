@@ -269,8 +269,9 @@ def _format_result(result) -> str:
 
             # Collect unique publishers and resolve to display_ids
             publisher_display_ids: dict[str, bool] = {}  # display_id → is_active
-            for e in events:
-                sid = e.get("session_id", "")
+            # Deduped first: each inactive publisher costs a DB lookup, and one
+            # page can hold many events from the same session.
+            for sid in dict.fromkeys(e.get("session_id", "") for e in events):
                 if sid and sid != "anonymous":
                     if sid in active_sessions:
                         # Active session - use its display_id
@@ -529,6 +530,19 @@ def _peer_label(scope) -> str | None:
     return f"{host}:{port}"
 
 
+def _is_tool_call(request_body: bytes) -> bool:
+    """Whether an MCP request is a tools/call, the only kind that gets logged.
+
+    Runs on the event loop, so other requests skip the worker thread.
+    """
+    try:
+        request = json.loads(request_body)
+    except ValueError as e:
+        logger.debug(f"Skipping malformed MCP request: {e}")
+        return False
+    return isinstance(request, dict) and request.get("method") == "tools/call"
+
+
 class RequestLoggingMiddleware:
     """ASGI middleware that logs MCP tool calls with pretty formatting."""
 
@@ -574,8 +588,12 @@ class RequestLoggingMiddleware:
         # Log after the response has been sent. The formatting helpers hit
         # SQLite (display-id lookups) and the logger blocks on disk, so the
         # whole block runs in a worker thread to keep the event loop free
-        # (#112 invariant - same class of fix as the tool bodies).
+        # (#112 invariant - same class of fix as the tool bodies). It doesn't
+        # free this client's connection: uvicorn reads its next request only
+        # once this call returns.
         request_body = b"".join(body_parts)
+        if not _is_tool_call(request_body):
+            return
         response_body = b"".join(response_parts)
         await anyio.to_thread.run_sync(self._log_tool_call, request_body, response_body, peer)
 
@@ -588,13 +606,7 @@ class RequestLoggingMiddleware:
         _peer_logging_enabled.
         """
         try:
-            req_json = json.loads(request_body) if request_body else {}
-            req_method = req_json.get("method", "?")
-
-            # Only log tool calls
-            if req_method != "tools/call":
-                return
-
+            req_json = json.loads(request_body)
             req_params = req_json.get("params", {})
             tool_name = req_params.get("name", "?")
             tool_args = req_params.get("arguments", {})
