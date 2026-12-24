@@ -36,51 +36,31 @@ One consulted variable is deliberately outside the prefix: **`CLAUDE_CODE_SESSIO
 
 ---
 
-## VERIFICATION BOUNDARIES
+## Host-specific claims
 
-**Host-specific behavior cannot be verified from a dev container. State such
-claims as unverified and hand them to the bus host; do not assert them.**
+Some behavior can only be checked on the bus host: launchd and
+systemd (restart, throttling, whether log captures append or truncate), the
+running bus and bridge, port binding, `tmux`/`zellij` injection, and the real
+`~/.claude/contrib/agent-event-bus/` tree.
 
-In scope: launchd and systemd semantics (restart, throttling, whether a log
-capture appends or truncates), `/health` and anything else about the *running*
-supervised bus or bridge, port binding, `tmux`/`zellij` injection, the real
-`~/.claude/contrib/agent-event-bus/` tree. A container has no launchd, no bus
-process, no multiplexer, and no session on the bus - so a claim about any of
-them is a guess with a confident voice.
+- **On the bus host:** run the check before writing the claim down.
+- **Anywhere else** (a container, another machine): mark the claim unverified,
+  and name the check, the expected result and that it needs the bus host.
+  `docs/BRIDGE.md`'s "Verifying supervision" section is the model.
 
-This is not hypothetical. Both corrections in #141 were exactly this failure:
-
-- launchd was documented as **truncating** its `StandardOutPath` /
-  `StandardErrorPath` captures on restart. It appends. The wrong claim had
-  propagated into three files and was motivating a follow-up - adding an
-  append-mode file handler to the bridge - that would have been pure cost for a
-  problem that does not exist. The corrected note now lives in the Log files row
-  of the naming table above.
-- A `/health` check was written up as reproducible when `registered` is the
-  cached result of the *last registration attempt* and is never re-checked
-  against the bus. Unloading the bus under a registered bridge leaves `/health`
-  still reporting `true`, so the "verification" verified nothing.
-
-Both were disproved by the bus host in minutes. The cost is not the wrong
-sentence - it is that documentation asserts with the same voice whether or not
-anything was run, so an unverified claim is indistinguishable from a tested one
-and gets built on.
-
-**How to write it instead:** name the check, the expected result, and who has to
-run it - "unverified from this environment; on the bus host, `kill -9` the
-bridge and confirm the `.err` still holds the prior PID's startup lines."
-`docs/BRIDGE.md`'s "Verifying supervision" section is the model: it lists the
-manual checks precisely because the test suite mocks launchd entirely. Tests
-that mock the host verify the caller, never the host's behavior - do not cite a
-passing suite as evidence for a claim in this section's scope.
+Untested claims read exactly like tested ones, and people build on them: wrong
+notes about launchd log truncation and about `/health` both spread this way
+(#141). `/health` reports the last registration attempt, so `registered: true`
+does not prove the bus is up now. Tests that mock the host don't verify it
+either. When a check settles a caveat, remove every copy of that caveat.
 
 ---
 
-## DATABASE PROTECTION
+## Database protection
 
 **The database at `~/.claude/contrib/agent-event-bus/data.db` contains irreplaceable event history.**
 
-### NEVER:
+### Never:
 - Add code that deletes the database file
 - Add `DROP TABLE` or `DELETE FROM` for user data
 - Add "reset" or "clear all" functionality
@@ -146,6 +126,7 @@ src/agent_event_bus/
 
 docs/BRIDGE.md     # Bridge operator docs - deliberately NOT in guide.md, which
                    # is served as an MCP resource into every session that reads it
+docs/ORPHANED_SESSIONS.md  # Finding clients of deleted sessions (operators)
 docs/PEER-LOGGING.md  # AGENT_EVENT_BUS_LOG_PEER operator notes (#145). Out of
                       # CLAUDE.md for the same reason: temporary
                       # instrumentation should not cost tokens every session
@@ -206,7 +187,7 @@ on the bus retarget where another machine's keystrokes get typed.
 
 - CLI: kebab-case args (`--session-id`), short commands
 - MCP: snake_case params, descriptive `verb_noun` pattern
-- CLI-only: `--timeout`, `--json`, `--exclude-types`
+- CLI-only: `--timeout`, `--json`, `--exclude`
 
 **When modifying API**: Update CLI help, MCP docstrings, and `guide.md` together.
 
@@ -222,7 +203,7 @@ on the bus retarget where another machine's keystrokes get typed.
 - **High-water cursors**: `next_cursor` is the batch MAX id in both orders; feeding it back never re-serves events
 - **Deleted sessions fail loudly (#140)**: `get_events` with a soft-deleted `session_id` returns `{"error": "Session deleted", "session_deleted": true, ...}` on *every* read path, not just `resume`. A deleted session's cursor and heartbeat are both frozen, so an empty batch is indistinguishable from "up to date" while the session is also absent from `list_sessions` - the failure was silent on every axis. Ids never registered here stay silent (foreign session ids are a supported way to read the bus)
 - **Deleted publishers are flagged, not rejected (#144)**: the write half goes the other way. `publish_event` under a soft-deleted id still stores the event - keeping its original attribution, not re-writing it to `anonymous` - and adds `session_deleted: true` (no `error` key) to the response. A rejected poll costs one empty loop iteration; a rejected publish loses the event, and the common publishers are fire-and-forget hooks with no retry. Same blast radius rule as #140
-- **One contract, three dispositions (#144)**: every session-scoped tool answers a deleted id the same way, so a client branches on `session_deleted` rather than on which tool it called. `_deleted_session_notice(session, tool, disposition=...)` shapes the fields once and *derives* the hint from the disposition rather than taking one - there is no way to hand a publisher "or stop polling" or promise an unregister caller something is left to clean up. `refused` (reads: `error` + warn), `flagged` (publish: no `error`, warn), `already_gone` (`unregister_session`: `error`, **no warn** - unregistering is an orphan winding *down*, the one call from a dead session an operator does not need told, and it does not burn the warn-once slot a later poll would use). Before this, unregister reported `"Session not found"` for a row that exists and that the bus itself deleted
+- **One contract, three dispositions (#144)**: every session-scoped tool answers a deleted id the same way, so a client branches on `session_deleted` rather than on which tool it called. `_deleted_session_notice(session, tool, disposition=...)` shapes the fields once and *derives* the hint from the disposition rather than taking one - there is no way to hand a publisher "or stop polling" or promise an unregister caller something is left to clean up. `refused` (reads: `error` + warn), `flagged` (publish: no `error`, warn), `already_gone` (`unregister_session`: `error`, **no warn** - unregistering is an orphan winding *down*, the one call from a dead session an operator does not need told, and it does not burn the warn-once slot a later poll would use).
 - **UUID session IDs**: `session_id` is UUID; `display_id` is human-readable ("brave-trex")
 - **Client deduplication**: `(machine, client_id)` enables session resumption
 - **Structured payload (RFC #121)**: `payload` stays free-form; optional `title`/`tags`/`correlation_id`/`signal_level` ride alongside (soft validation - warn, never reject)
