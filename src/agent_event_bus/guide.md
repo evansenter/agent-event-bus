@@ -451,7 +451,9 @@ receiving session next looks:
 3. Session B sees the message at its next poll. Where hooks poll the bus, that is
    at its next prompt or when it finishes a turn
 4. If session B is idle, the message waits for its next prompt. To wake an idle
-   Claude Code session, use Claude Code's own `SendMessage` tool instead
+   Claude Code session, try Claude Code's own `SendMessage` tool. If the two
+   sessions use different permission modes, that message waits for approval.
+   Waking a session on another machine is untested
 
 ## Authentication (Multi-Machine)
 
