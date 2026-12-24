@@ -157,7 +157,7 @@ docs/PEER-LOGGING.md  # AGENT_EVENT_BUS_LOG_PEER operator notes (#145). Out of
 
 **Usage guide**: `agent-event-bus://guide` resource. Keep it updated when changing APIs.
 
-**Concurrency invariant**: FastMCP runs tool functions on the server's event loop, so every tool is an async wrapper that offloads its sync `*_impl` body via `_run_sync` (worker thread). Never put blocking work (SQLite, subprocess) directly in a tool function - it freezes the whole server (#112). `GET /health` bypasses MCP for liveness checks.
+**Concurrency invariant**: Nothing on the request path may block the event loop (SQLite, subprocess, disk), because that freezes the whole server (#112). Tools are async wrappers that hand their sync `*_impl` body to a worker thread via `_run_sync`; middleware and custom routes use `anyio.to_thread.run_sync`. `GET /health` stays on the loop on purpose: it touches no storage, which is what makes it a test of whether the loop is alive.
 
 ### Tool Docstrings
 
