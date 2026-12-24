@@ -191,6 +191,10 @@ def call_tool(
     except requests.exceptions.ConnectionError as e:
         raise BusUnreachableError(f"Cannot connect to agent event bus at {target}") from e
 
+    # SSE is always UTF-8, but the server sends no charset and requests then
+    # falls back to Latin-1 for text/*, garbling non-ASCII text.
+    resp.encoding = "utf-8"
+
     # Parse SSE response
     for line in resp.text.split("\n"):
         if line.startswith("data: "):
