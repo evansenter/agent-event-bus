@@ -149,6 +149,15 @@ class BusUnreachableError(BusError):
     """
 
 
+class BusToolError(BusError):
+    """The bus answered, and the answer was that the call failed.
+
+    Bad arguments, an unknown tool, or an exception inside the tool. Expected
+    outcomes like "Session not found" are not this: tools return those as an
+    ordinary result with an "error" key.
+    """
+
+
 def call_tool(
     tool_name: str,
     arguments: dict,
@@ -157,9 +166,10 @@ def call_tool(
 ) -> dict:
     """Call an MCP tool and return the result.
 
-    Raises BusUnreachableError when nothing answers at `url`, and lets every other
-    failure (HTTP status, timeout, undecodable body) propagate with its own
-    type and message.
+    Raises BusUnreachableError when nothing answers at `url`, BusToolError when
+    the server reports that the call itself failed, and lets every other failure
+    (HTTP status, timeout, undecodable body) propagate with its own type and
+    message.
 
     This is a library function, not a command: it never prints and never
     exits. Rendering a failure and picking an exit code belong to main().
@@ -199,7 +209,14 @@ def call_tool(
     for line in resp.text.split("\n"):
         if line.startswith("data: "):
             data = json.loads(line[6:])
+            if "error" in data:
+                error = data["error"]
+                raise BusToolError(f"{tool_name} failed: {error.get('message', error)}")
             result = data.get("result", {})
+            if result.get("isError"):
+                # The text is a plain message here, not the JSON a result carries
+                text = " ".join(c["text"] for c in result.get("content", []) if c.get("text"))
+                raise BusToolError(f"{tool_name} failed: {text or 'no details given'}")
             # Try structured content first, fall back to text
             structured = result.get("structuredContent", {}).get("result")
             if structured is not None:

@@ -128,6 +128,24 @@ class TestCallTool:
 
         assert cli.call_tool("get_events", {}) == {"payload": "é ✓ 🦆"}
 
+    @pytest.mark.parametrize(
+        ("body", "message"),
+        [
+            (
+                {"result": {"isError": True, "content": [{"type": "text", "text": "db locked"}]}},
+                "notify failed: db locked",
+            ),
+            ({"result": {"isError": True, "content": []}}, "notify failed: no details given"),
+            ({"error": {"code": -32602, "message": "Invalid params"}}, "Invalid params"),
+        ],
+    )
+    @patch("agent_event_bus.cli.requests.post")
+    def test_server_reported_failure_raises(self, mock_post, body, message):
+        mock_post.return_value = MagicMock(text=f"data: {json.dumps(body)}\n")
+
+        with pytest.raises(cli.BusToolError, match=message):
+            cli.call_tool("notify", {})
+
 
 class TestCmdRegister:
     """Tests for register command."""
