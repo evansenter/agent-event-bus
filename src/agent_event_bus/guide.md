@@ -375,8 +375,7 @@ to revive) and publish under the live id from then on. Nothing needs re-sending
 warning to stderr, since the publish succeeded.
 
 **Unregistering one twice** reports the same shape, with `error` — there is
-nothing left to clean up, and this used to say `"Session not found"`, which is
-the one thing it is not:
+nothing left to clean up:
 
 ```
 unregister_session(session_id="stale-id")
@@ -389,52 +388,8 @@ says it is already done. Branch on `session_deleted` and the tool no longer
 matters. Unlike a poll or a publish, this one logs no `WARNING` — a client
 unregistering is one winding *down*, not an orphan still working the bus.
 
-**Finding orphaned pollers and publishers** on a bus host:
-
-```sql
-SELECT display_id, last_cursor, deleted_at FROM sessions WHERE deleted_at IS NOT NULL;
-```
-
-Then grep the server log for those `display_id`s. The request log prefixes
-every call with the caller's name, so an orphaned poller's rejections read:
-
-```
-[grand-bison] get_events(order=asc, limit=20, resume=true) → ERROR: Session deleted
-[grand-bison] publish_event(...) → event #4211 [all] from deleted grand-bison
-```
-
-Recent hits mean the client is still running. The server also logs one
-`WARNING` naming the session the first time it polls, and one the first time it
-publishes, after a restart.
-
-Events published after a deletion are also queryable directly:
-
-```sql
-SELECT s.id, s.display_id, COUNT(e.id) AS events_after_deletion
-FROM sessions s
-JOIN events e ON e.session_id = s.id
-             AND e.timestamp > s.deleted_at
-             AND e.event_type != 'session_unregistered'
-WHERE s.deleted_at IS NOT NULL
-GROUP BY s.id;
-```
-
-The `session_unregistered` exclusion is what makes this query readable:
-`unregister_session` soft-deletes the session *first* and then writes its
-bookkeeping event under the same id, so without it every session that ever
-exited cleanly comes back with `events_after_deletion = 1` and the actual
-orphan is buried among them. (That event is written straight to storage, so it
-is never itself flagged.) Sessions swept by the heartbeat timeout write no
-event at all, and so appear here only for real post-deletion publishes. The
-exclusion is keyed on `event_type`, so a genuine post-deletion publish that
-happens to *be* a `session_unregistered` event hides here too — the right
-trade for a detection query, but worth knowing before the output surprises you.
-
-Group by `s.id`, not `display_id`: display names are drawn at random with no
-uniqueness constraint, so two sessions on a long-lived host can share one
-(~50% odds by the sixtieth session). Grouping on the name would sum their
-counts into a single row and leave you unable to tell one orphan publishing
-three times from three sessions publishing once.
+To find orphaned pollers and publishers on a bus host, see
+[`docs/ORPHANED_SESSIONS.md`](https://github.com/evansenter/agent-event-bus/blob/main/docs/ORPHANED_SESSIONS.md).
 
 ## Structured Payload Fields
 
@@ -488,13 +443,15 @@ publish_event("help_needed", "How do I call the new auth endpoint?",
 
 ## How Direct Messages Work
 
-MCP is request/response - the server can't push to CC sessions. DMs work via the human:
+The bus can't push into a session, so a direct message is seen when the
+receiving session next looks:
 
-1. Session A sends: `publish_event("help", "Need review", channel="session:abc123")`
-2. Server sends macOS notification to human
-3. Human switches to that terminal
-4. Human tells Claude: "check the event bus"
-5. Claude polls and sees the message
+1. Session A publishes `publish_event("help_needed", "Need review", channel="session:abc123")`
+2. The server sends the user a desktop notification
+3. Session B sees the message at its next poll. Where hooks poll the bus, that is
+   at its next prompt or when it finishes a turn
+4. If session B is idle and the [bridge](#re-awakening-bridge-experimental) is
+   running, the bridge can wake it. Otherwise the message waits for the next prompt
 
 ## Authentication (Multi-Machine)
 
