@@ -14,6 +14,8 @@ import time
 import pytest
 import requests
 
+from agent_event_bus.cli import BusToolError, call_tool
+
 STARTUP_TIMEOUT = 30
 
 
@@ -159,6 +161,15 @@ class TestServerReportedErrors:
         assert result.returncode == 1
         assert result.stdout == ""
         assert "Webhook not found" in result.stderr
+
+    def test_real_tool_failure_shows_the_reason(self, server_url):
+        """The CLI never sends bad arguments itself, but a CLI newer than its
+        server does. Called directly to pin the real server's error format."""
+        with pytest.raises(BusToolError, match="unexpected_argument"):
+            call_tool("list_sessions", {"unexpected_argument": 1}, url=server_url)
+
+        with pytest.raises(BusToolError, match="Unknown tool"):
+            call_tool("no_such_tool", {}, url=server_url)
 
 
 class TestTransportErrors:

@@ -1538,7 +1538,7 @@ def register_with_bus(config: BridgeConfig) -> int:
             )
             # unregister_webhook reports logical failure in-band (a
             # success-False dict) rather than raising, and call_tool only
-            # raises on transport errors - proceeding after a failed removal
+            # raises when the call itself failed - proceeding after a failed removal
             # would re-create the duplicate deliveries the sweep exists to
             # prevent. Already-gone ("Webhook not found") is the goal state.
             ok = isinstance(removal, dict) and (
